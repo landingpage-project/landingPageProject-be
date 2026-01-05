@@ -36,12 +36,43 @@ export const getProjects = async (req, res) => {
   }
 };
 
+export const getProjectDetail = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const project = await ProjectModel.findById(id).populate(
+      "createdBy",
+      "name"
+    );
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found",
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Get project detail successfully",
+      data: project,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to get project detail",
+    });
+  }
+};
+
 export const createProject = async (req, res) => {
   const { name, tag } = req.body;
   try {
     const projects = await ProjectModel.find({ name });
     if (projects.length > 0) {
-      return res.status(400).json({ error: "Project name already exists" });
+      return res.status(400).json({
+        success: false,
+        message: "Project name already exists",
+      });
     }
 
     const slug = slugifyString(name);
@@ -57,20 +88,26 @@ export const createProject = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to create project" });
+    return res.status(500).json({
+      success: false,
+      error: "Failed to create project",
+    });
   }
 };
 
 export const updateProject = async (req, res) => {
   const { id } = req.params;
-  const { name, tag } = req.body;
+  const { name, tag, designData, status } = req.body;
   try {
     const project = await ProjectModel.findById(id);
     if (!project) {
       return res.status(404).json({ error: "Project not found" });
     }
-    project.name = name;
-    project.tag = tag;
+    if (name !== undefined) project.name = name;
+    if (tag !== undefined) project.tag = tag;
+    if (status !== undefined) project.status = status;
+    if (designData !== undefined) project.designData = designData;
+
     await project.save();
     return res.status(200).json({
       success: true,
@@ -79,7 +116,10 @@ export const updateProject = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to update project" });
+    return res.status(500).json({
+      success: false,
+      error: "Failed to update project",
+    });
   }
 };
 
@@ -96,6 +136,9 @@ export const deleteProject = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to delete project" });
+    return res.status(500).json({
+      success: false,
+      error: "Failed to delete project",
+    });
   }
 };
