@@ -2,6 +2,11 @@ import mongoose from "mongoose";
 
 const UserSchema = new mongoose.Schema(
   {
+    username: {
+      type: String,
+      required: true,
+      unique: true,
+    },
     email: {
       type: String,
       required: true,
@@ -21,7 +26,7 @@ const UserSchema = new mongoose.Schema(
       phoneNumber: String, // Thay cho {{sale_phone}}
       zaloLink: String, // Thay cho {{sale_zalo}}
       avatarUrl: String, // Thay cho {{sale_avatar}}
-      facebookPixelId: String, // Thay cho {{pixel_id}}
+      websiteUrl: String, // Thay cho {{sale_website}}
     },
   },
   { timestamps: true }
