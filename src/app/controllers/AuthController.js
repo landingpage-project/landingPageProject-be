@@ -131,3 +131,38 @@ export const logout = async (req, res) => {
     });
   }
 };
+
+export const refreshToken = async (req, res) => {
+  const refreshToken = req.cookies.refreshToken;
+  if (!refreshToken) {
+    return res.status(401).json({
+      success: false,
+      message: "You're not authenticated",
+    });
+  }
+  jwt.verify(refreshToken, process.env.JWT_REFRESHTOKEN_KEY, (err, user) => {
+    if (err) {
+      return res.status(403).json({
+        success: false,
+        message: "Token is not valid",
+      });
+    }
+    // tạo access token mới
+    const newAccessToken = generateAccessToken(user);
+    // tạo refresh token mới
+    const newRefreshToken = generateRefreshToken(user);
+
+    // lưu vào cookie
+    res.cookie("refreshToken", newRefreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      sameSite: "strict",
+    });
+
+    return res.status(200).json({
+      success: true,
+      accessToken: newAccessToken,
+    });
+  });
+};
