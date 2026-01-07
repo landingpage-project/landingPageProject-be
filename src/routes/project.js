@@ -7,12 +7,14 @@ import {
   getProjectDetail,
 } from "../app/controllers/ProjectController.js";
 
+import { verifyToken } from "../middlewares/verify.js";
+
 const router = express.Router();
 
-router.get("/", getProjects);
-router.get("/:id", getProjectDetail);
-router.post("/create", createProject);
-router.put("/update/:id", updateProject);
-router.delete("/delete/:id", deleteProject);
+router.get("/", verifyToken, getProjects);
+router.get("/:id", verifyToken, getProjectDetail);
+router.post("/create", verifyToken, createProject);
+router.put("/update/:id", verifyToken, updateProject);
+router.delete("/delete/:id", verifyToken, deleteProject);
 
 export default router;
