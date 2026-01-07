@@ -104,7 +104,7 @@ export const login = async (req, res) => {
 };
 
 export const logout = async (req, res) => {
-  const { userId } = req.user._id;
+  const userId = req.user._id;
   try {
     const user = await UserModel.findById(userId);
     if (!user) {
