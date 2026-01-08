@@ -21,6 +21,10 @@ const UserSchema = new mongoose.Schema(
       enum: ["marketing", "admin", "sale"],
       default: "marketing",
     },
+    position: {
+      type: String,
+      default: "",
+    },
     profile: {
       fullName: String, // Thay cho {{sale_name}}
       phoneNumber: String, // Thay cho {{sale_phone}}
