@@ -7,14 +7,16 @@ export const getProjects = async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
+    const userId = req.user._id;
+
     // query song song
     const [projects, total] = await Promise.all([
-      ProjectModel.find()
+      ProjectModel.find({ createdBy: userId })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .populate("createdBy", "name email"),
-      ProjectModel.countDocuments(),
+      ProjectModel.countDocuments({ createdBy: userId }),
     ]);
 
     return res.status(200).json({
@@ -36,12 +38,45 @@ export const getProjects = async (req, res) => {
   }
 };
 
+export const getProjectDetail = async (req, res) => {
+  const { id } = req.params;
+  const userId = req.user._id;
+  try {
+    const project = await ProjectModel.findOne({
+      _id: id,
+      createdBy: userId,
+    }).populate("createdBy", "name");
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found",
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Get project detail successfully",
+      data: project,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to get project detail",
+    });
+  }
+};
+
 export const createProject = async (req, res) => {
   const { name, tag } = req.body;
+  const userId = req.user._id;
   try {
-    const projects = await ProjectModel.find({ name });
+    const projects = await ProjectModel.find({ name, createdBy: userId });
     if (projects.length > 0) {
-      return res.status(400).json({ error: "Project name already exists" });
+      return res.status(400).json({
+        success: false,
+        message: "Project name already exists",
+      });
     }
 
     const slug = slugifyString(name);
@@ -49,6 +84,7 @@ export const createProject = async (req, res) => {
       name,
       tag,
       slug,
+      createdBy: userId,
     });
     return res.status(200).json({
       success: true,
@@ -57,20 +93,27 @@ export const createProject = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to create project" });
+    return res.status(500).json({
+      success: false,
+      error: "Failed to create project",
+    });
   }
 };
 
 export const updateProject = async (req, res) => {
   const { id } = req.params;
-  const { name, tag } = req.body;
+  const { name, tag, designData, status } = req.body;
+  const userId = req.user._id;
   try {
-    const project = await ProjectModel.findById(id);
+    const project = await ProjectModel.findOne({ _id: id, createdBy: userId });
     if (!project) {
       return res.status(404).json({ error: "Project not found" });
     }
-    project.name = name;
-    project.tag = tag;
+    if (name !== undefined) project.name = name;
+    if (tag !== undefined) project.tag = tag;
+    if (status !== undefined) project.status = status;
+    if (designData !== undefined) project.designData = designData;
+
     await project.save();
     return res.status(200).json({
       success: true,
@@ -79,14 +122,21 @@ export const updateProject = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to update project" });
+    return res.status(500).json({
+      success: false,
+      error: "Failed to update project",
+    });
   }
 };
 
 export const deleteProject = async (req, res) => {
   const { id } = req.params;
+  const userId = req.user._id;
   try {
-    const project = await ProjectModel.findByIdAndDelete(id);
+    const project = await ProjectModel.findOneAndDelete({
+      _id: id,
+      createdBy: userId,
+    });
     if (!project) {
       return res.status(404).json({ error: "Project not found" });
     }
@@ -96,6 +146,9 @@ export const deleteProject = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to delete project" });
+    return res.status(500).json({
+      success: false,
+      error: "Failed to delete project",
+    });
   }
 };

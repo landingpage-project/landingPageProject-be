@@ -7,6 +7,8 @@ import mongoose from "mongoose";
 
 // import routes
 import projectRoutes from "./routes/project.js";
+import authRoutes from "./routes/auth.js";
+import userRoutes from "./routes/user.js";
 
 dotenv.config();
 
@@ -24,7 +26,6 @@ app.use(
 );
 app.use(cookieParser());
 
-
 // connect database
 mongoose.set("strictQuery", false);
 const connectDB = async () => {
@@ -41,10 +42,10 @@ const connectDB = async () => {
   }
 };
 
-
 // routes
 app.use("/api/v1/projects", projectRoutes);
-
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/users", userRoutes);
 
 // start server
 app.listen(port, () => {
