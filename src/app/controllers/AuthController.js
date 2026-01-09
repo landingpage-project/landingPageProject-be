@@ -75,8 +75,8 @@ export const login = async (req, res) => {
       });
     }
 
-    // loại bỏ password, role khỏi user
-    const { password, role, ...userInfo } = user.toObject();
+    // loại bỏ password khỏi user
+    const { password, ...userInfo } = user.toObject();
     const accessToken = generateAccessToken(user);
     const refreshToken = generateRefreshToken(user);
 

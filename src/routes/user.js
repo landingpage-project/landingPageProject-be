@@ -2,7 +2,7 @@ import express from "express";
 
 import {
   getUserDetail,
-  updateSaleInfo,
+  updateInfo,
   getPublicProfile,
 } from "../app/controllers/UserController.js";
 import { verifyToken } from "../middlewares/verify.js";
@@ -16,7 +16,7 @@ router.put(
   "/update-sale-info",
   verifyToken,
   uploadCloud.single("avatar"),
-  updateSaleInfo
+  updateInfo
 );
 
 export default router;

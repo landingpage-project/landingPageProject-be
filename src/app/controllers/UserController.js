@@ -29,7 +29,7 @@ export const getUserDetail = async (req, res) => {
 };
 
 // Cập nhật thông tin sale
-export const updateSaleInfo = async (req, res) => {
+export const updateInfo = async (req, res) => {
   const userId = req.user._id;
 
   try {
