@@ -38,6 +38,43 @@ export const getProjects = async (req, res) => {
   }
 };
 
+export const getAllProject = async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    // Lấy toàn bộ project (không filter status)
+    const query = {};
+
+    const [projects, total] = await Promise.all([
+      ProjectModel.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate("createdBy", "name email"),
+      ProjectModel.countDocuments(query),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: projects,
+      pagination: {
+        totalItems: total,
+        totalPages: Math.ceil(total / limit),
+        currentPage: page,
+        pageSize: limit,
+      },
+    });
+  } catch (error) {
+    console.error("Error getting all projects:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to get all projects",
+    });
+  }
+};
+
 export const getProjectDetail = async (req, res) => {
   const { id } = req.params;
   const userId = req.user._id;
@@ -56,6 +93,35 @@ export const getProjectDetail = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Get project detail successfully",
+      data: project,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to get project detail",
+    });
+  }
+};
+
+// Public API for View Page (No Auth required)
+export const getPublicProject = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const project = await ProjectModel.findById(id).populate(
+      "createdBy",
+      "name"
+    );
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found",
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Get public project successfully",
       data: project,
     });
   } catch (error) {
