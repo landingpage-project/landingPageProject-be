@@ -104,35 +104,6 @@ export const getProjectDetail = async (req, res) => {
   }
 };
 
-// Public API for View Page (No Auth required)
-export const getPublicProject = async (req, res) => {
-  const { id } = req.params;
-  try {
-    const project = await ProjectModel.findById(id).populate(
-      "createdBy",
-      "name"
-    );
-
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: "Project not found",
-      });
-    }
-    return res.status(200).json({
-      success: true,
-      message: "Get public project successfully",
-      data: project,
-    });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({
-      success: false,
-      error: "Failed to get project detail",
-    });
-  }
-};
-
 export const createProject = async (req, res) => {
   const { name, tag } = req.body;
   const userId = req.user._id;
@@ -168,7 +139,7 @@ export const createProject = async (req, res) => {
 
 export const updateProject = async (req, res) => {
   const { id } = req.params;
-  const { name, tag, designData, status } = req.body;
+  const { name, tag, draftDesignData, publishedDesignData, status } = req.body;
   const userId = req.user._id;
   try {
     const project = await ProjectModel.findOne({ _id: id, createdBy: userId });
@@ -178,7 +149,10 @@ export const updateProject = async (req, res) => {
     if (name !== undefined) project.name = name;
     if (tag !== undefined) project.tag = tag;
     if (status !== undefined) project.status = status;
-    if (designData !== undefined) project.designData = designData;
+    if (draftDesignData !== undefined)
+      project.draftDesignData = draftDesignData;
+    if (publishedDesignData !== undefined)
+      project.publishedDesignData = publishedDesignData;
 
     await project.save();
     return res.status(200).json({
@@ -216,5 +190,84 @@ export const deleteProject = async (req, res) => {
       success: false,
       error: "Failed to delete project",
     });
+  }
+};
+
+// Public API for View Page (No Auth required)
+export const getPublicProject = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const project = await ProjectModel.findById(id).populate(
+      "createdBy",
+      "name"
+    );
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found",
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Get public project successfully",
+      data: project,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to get project detail",
+    });
+  }
+};
+
+export const publishProject = async (req, res) => {
+  const { id } = req.params;
+  const { slug } = req.body; // Removed title, description, favicon as they are not in Model
+
+  try {
+    const project = await ProjectModel.findById(id);
+    if (!project)
+      return res.status(404).json({ message: "Dự án không tồn tại" });
+
+    // 1. Kiểm tra có bản nháp để xuất bản không
+    if (!project.draftDesignData) {
+      return res
+        .status(400)
+        .json({ message: "Chưa có nội dung thiết kế để xuất bản!" });
+    }
+
+    // 2. Kiểm tra trùng Slug (Nếu người dùng thay đổi slug)
+    if (slug && slug !== project.slug) {
+      const exist = await ProjectModel.findOne({ slug, _id: { $ne: id } });
+      if (exist) {
+        return res.status(400).json({
+          message: "Đường dẫn này đã có người sử dụng, vui lòng chọn tên khác.",
+        });
+      }
+      project.slug = slug; // Cập nhật slug mới
+    }
+
+    // 3. COPY DỮ LIỆU: NHÁP -> THẬT (Core Logic)
+    project.publishedDesignData = project.draftDesignData;
+
+    // 4. Cập nhật Trạng thái
+    project.status = "published";
+    await project.save();
+
+    // 5. Trả về Link Live
+    // Giả sử domain hệ thống bạn để trong .env là MAIN_DOMAIN=ladipage.vn
+    const systemDomain = process.env.MAIN_DOMAIN || "localhost:3000";
+    const liveUrl = `${req.protocol}://${project.slug}.${systemDomain}`;
+
+    return res.status(200).json({
+      success: true,
+      message: "Xuất bản thành công!",
+      data: { liveUrl },
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Lỗi hệ thống khi xuất bản" });
   }
 };

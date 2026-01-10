@@ -6,23 +6,32 @@ const ProjectSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // slug định danh dự án
     slug: {
       type: String,
       required: true,
     },
+    // tag
     tag: {
       type: String,
     },
-    designData: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // design data
+    draftDesignData: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // design data đã xuất bản
+    publishedDesignData: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // biến cần thay thế
     requiredVariable: [{ type: String }],
+    // người tạo
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "users",
     },
+    // người cập nhật
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "users",
     },
+    // trạng thái
     status: {
       type: String,
       enum: ["draft", "published", "archived"], // Nháp, Đã xuất bản, Lưu trữ
