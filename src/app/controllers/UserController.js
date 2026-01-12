@@ -1,7 +1,9 @@
 import UserModel from "../models/UserModel.js";
 
-import cloudinary from "../../config/cloudinary.js";
-import { getPublicIdFromUrl } from "../../utils/cloudinaryUtils.js";
+import {
+  getPublicIdFromUrl,
+  deleteCloudinaryImages,
+} from "../../utils/cloudinaryUtils.js";
 
 // Lấy thông tin cá nhân của người đang đăng nhập
 export const getUserDetail = async (req, res) => {
@@ -80,14 +82,7 @@ export const updateInfo = async (req, res) => {
       const publicId = getPublicIdFromUrl(oldAvatarUrl);
 
       if (publicId) {
-        // LƯU Ý QUAN TRỌNG: Không dùng 'await' ở đây.
-        // Để nó chạy ngầm (background), nếu lỗi thì log ra console server, không ảnh hưởng client.
-        cloudinary.uploader.destroy(publicId).catch((err) => {
-          console.error(
-            `[Background Job] Failed to delete old avatar for user ${userId}:`,
-            err
-          );
-        });
+        deleteCloudinaryImages(publicId);
       }
     }
 
@@ -103,7 +98,7 @@ export const updateInfo = async (req, res) => {
     console.error("Update Sale Info Error:", error);
     // Nếu có lỗi và đã lỡ upload ảnh mới lên Cloudinary (req.file), nên xóa ảnh mới đó đi để tránh rác (Optional)
     if (req.file && req.file.filename) {
-      cloudinary.uploader.destroy(req.file.filename).catch(() => {});
+      deleteCloudinaryImages(req.file.filename);
     }
 
     return res.status(500).json({
