@@ -1,5 +1,10 @@
 import ProjectModel from "../models/ProjectModel.js";
 import { slugifyString } from "../../helper/slugify.js";
+import {
+  extractImageUrls,
+  getPublicIdFromUrl,
+  deleteCloudinaryImages,
+} from "../../utils/cloudinaryUtils.js";
 
 export const getProjects = async (req, res) => {
   try {
@@ -149,8 +154,26 @@ export const updateProject = async (req, res) => {
     if (name !== undefined) project.name = name;
     if (tag !== undefined) project.tag = tag;
     if (status !== undefined) project.status = status;
-    if (draftDesignData !== undefined)
+
+    // IMAGE CLEANUP LOGIC
+    if (draftDesignData !== undefined) {
+      // 1. Get Old URLs
+      const oldUrls = extractImageUrls(project.draftDesignData);
+      // 2. Get New URLs
+      const newUrls = extractImageUrls(draftDesignData);
+      // 3. Diff
+      const toDelete = oldUrls.filter((url) => !newUrls.includes(url));
+
+      if (toDelete.length > 0) {
+        const publicIds = toDelete.map(getPublicIdFromUrl).filter(Boolean);
+        if (publicIds.length > 0) {
+          // Fire and forget cleanup
+          deleteCloudinaryImages(publicIds);
+        }
+      }
       project.draftDesignData = draftDesignData;
+    }
+
     if (publishedDesignData !== undefined)
       project.publishedDesignData = publishedDesignData;
 
