@@ -16,6 +16,12 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 8000;
 
+// // test log
+// app.use((req, res, next) => {
+//   console.log(`[${new Date().toISOString()}] Request Host: ${req.headers.host}`);
+//   next();
+// });
+
 // configuration
 app.set("trust proxy", 1); // trust ngrok/reverse proxy for secure cookies
 app.use(cors({ origin: true, credentials: true }));
