@@ -261,6 +261,13 @@ export const publishProject = async (req, res) => {
         .json({ message: "Chưa có nội dung thiết kế để xuất bản!" });
     }
 
+    const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    if (slug && !slugRegex.test(slug)) {
+      return res
+        .status(400)
+        .json({ message: "Đường dẫn không hợp lệ (Vi phạm quy tắc DNS)" });
+    }
+
     // 2. Kiểm tra trùng Slug (Nếu người dùng thay đổi slug)
     if (slug && slug !== project.slug) {
       const exist = await ProjectModel.findOne({ slug, _id: { $ne: id } });
@@ -275,15 +282,15 @@ export const publishProject = async (req, res) => {
     // 3. COPY DỮ LIỆU: NHÁP -> THẬT (Core Logic)
     project.publishedDesignData = project.draftDesignData;
 
-    // 4. Cập nhật Trạng thái
-    project.status = "published";
-    await project.save();
-
-    // 5. Trả về Link Live
-    // Giả sử domain hệ thống bạn để trong .env là MAIN_DOMAIN=ladipage.vn
-    const systemDomain = process.env.MAIN_DOMAIN || "localhost:3000";
+    // 4. Cập nhật Trạng thái & URL
+    const systemDomain = process.env.MAIN_DOMAIN || "lvh.me:3000";
     const liveUrl = `${req.protocol}://${project.slug}.${systemDomain}`;
 
+    project.status = "published";
+    project.liveUrl = liveUrl;
+    await project.save();
+
+    // 5. Trả về kết quả
     return res.status(200).json({
       success: true,
       message: "Xuất bản thành công!",

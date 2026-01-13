@@ -6,6 +6,7 @@ import {
   updateProject,
   deleteProject,
   getProjectDetail,
+  publishProject,
   getPublicProject,
 } from "../app/controllers/ProjectController.js";
 
@@ -15,6 +16,7 @@ const router = express.Router();
 
 // public
 router.get("/public/:id", getPublicProject);
+router.post("/publish/:id", verifyToken, publishProject);
 
 // protected (Any authenticated user)
 router.get("/all", verifyToken, getAllProject);
