@@ -11,6 +11,12 @@ const ProjectSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // subdomain định danh để xuất bản
+    subdomain: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
     // tag
     tag: {
       type: String,
