@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+
 import ProjectModel from "../models/ProjectModel.js";
 import { slugifyString } from "../../helper/slugify.js";
 import {
@@ -82,11 +84,11 @@ export const getAllProject = async (req, res) => {
 
 export const getProjectDetail = async (req, res) => {
   const { id } = req.params;
-  const userId = req.user._id;
+  // const userId = req.user._id;
   try {
     const project = await ProjectModel.findOne({
       _id: id,
-      createdBy: userId,
+      // createdBy: userId,
     }).populate("createdBy", "name");
 
     if (!project) {
@@ -122,10 +124,20 @@ export const createProject = async (req, res) => {
     }
 
     const slug = slugifyString(name);
+
+    // Kiểm tra xem subdomain có bị trùng không (Global check)
+    // Nếu trùng thì để trống (cho user tự đặt khi Publish), nếu không thì set default = slug
+    let subdomain = slug;
+    const existSubdomain = await ProjectModel.findOne({ subdomain });
+    if (existSubdomain) {
+      subdomain = undefined;
+    }
+
     const project = await ProjectModel.create({
       name,
       tag,
       slug,
+      subdomain,
       createdBy: userId,
     });
     return res.status(200).json({
@@ -218,36 +230,49 @@ export const deleteProject = async (req, res) => {
 
 // Public API for View Page (No Auth required)
 export const getPublicProject = async (req, res) => {
-  const { id } = req.params;
+  const { id } = req.params; // Tham số trên URL (có thể là ID hoặc Slug)
+
   try {
-    const project = await ProjectModel.findById(id).populate(
+    let query = { status: "published" };
+
+    // Nếu chuỗi 'id' truyền vào là một ObjectId hợp lệ => Tìm theo _id
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      query._id = id;
+    } else {
+      // Ngược lại => Tìm theo subdomain
+      query.subdomain = id;
+    }
+
+    // Thực hiện tìm kiếm với query động vừa tạo
+    const project = await ProjectModel.findOne(query).populate(
       "createdBy",
-      "name"
+      "name email"
     );
 
     if (!project) {
       return res.status(404).json({
         success: false,
-        message: "Project not found",
+        message: "Không tìm thấy dự án hoặc đường dẫn không tồn tại",
       });
     }
+
     return res.status(200).json({
       success: true,
-      message: "Get public project successfully",
+      message: "Lấy dữ liệu dự án thành công",
       data: project,
     });
   } catch (error) {
-    console.error(error);
+    console.error("Error getPublicProject:", error);
     return res.status(500).json({
       success: false,
-      error: "Failed to get project detail",
+      error: "Lỗi hệ thống khi tải trang",
     });
   }
 };
 
 export const publishProject = async (req, res) => {
   const { id } = req.params;
-  const { slug } = req.body; // Removed title, description, favicon as they are not in Model
+  const { subdomain } = req.body;
 
   try {
     const project = await ProjectModel.findById(id);
@@ -261,22 +286,22 @@ export const publishProject = async (req, res) => {
         .json({ message: "Chưa có nội dung thiết kế để xuất bản!" });
     }
 
-    const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-    if (slug && !slugRegex.test(slug)) {
+    const subdomainRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    if (!subdomain || !subdomainRegex.test(subdomain)) {
       return res
         .status(400)
-        .json({ message: "Đường dẫn không hợp lệ (Vi phạm quy tắc DNS)" });
+        .json({ message: "Tên miền phụ không hợp lệ (Vi phạm quy tắc DNS)" });
     }
 
-    // 2. Kiểm tra trùng Slug (Nếu người dùng thay đổi slug)
-    if (slug && slug !== project.slug) {
-      const exist = await ProjectModel.findOne({ slug, _id: { $ne: id } });
+    // 2. Kiểm tra trùng Subdomain (Nếu người dùng thay đổi subdomain)
+    if (subdomain !== project.subdomain) {
+      const exist = await ProjectModel.findOne({ subdomain, _id: { $ne: id } });
       if (exist) {
         return res.status(400).json({
-          message: "Đường dẫn này đã có người sử dụng, vui lòng chọn tên khác.",
+          message: "Tên miền này đã có người sử dụng, vui lòng chọn tên khác.",
         });
       }
-      project.slug = slug; // Cập nhật slug mới
+      project.subdomain = subdomain; // Cập nhật subdomain mới
     }
 
     // 3. COPY DỮ LIỆU: NHÁP -> THẬT (Core Logic)
@@ -284,7 +309,7 @@ export const publishProject = async (req, res) => {
 
     // 4. Cập nhật Trạng thái & URL
     const systemDomain = process.env.MAIN_DOMAIN || "lvh.me:3000";
-    const liveUrl = `${req.protocol}://${project.slug}.${systemDomain}`;
+    const liveUrl = `${req.protocol}://${project.subdomain}.${systemDomain}`;
 
     project.status = "published";
     project.liveUrl = liveUrl;
