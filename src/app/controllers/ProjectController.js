@@ -156,30 +156,38 @@ export const createProject = async (req, res) => {
 
 export const updateProject = async (req, res) => {
   const { id } = req.params;
+  // lấy thông tin từ body
   const { name, tag, draftDesignData, publishedDesignData, status } = req.body;
+
   const userId = req.user._id;
   try {
+    // tìm project
     const project = await ProjectModel.findOne({ _id: id, createdBy: userId });
     if (!project) {
       return res.status(404).json({ error: "Project not found" });
     }
-    if (name !== undefined) project.name = name;
+
+    // logic update name và slug
+    if (name !== undefined) {
+      project.name = name;
+      project.slug = slugifyString(name);
+    }
     if (tag !== undefined) project.tag = tag;
     if (status !== undefined) project.status = status;
 
     // IMAGE CLEANUP LOGIC
     if (draftDesignData !== undefined) {
-      // 1. Get Old URLs
+      // lấy url cũ
       const oldUrls = extractImageUrls(project.draftDesignData);
-      // 2. Get New URLs
+      // lấy url mới
       const newUrls = extractImageUrls(draftDesignData);
-      // 3. Diff
+      // so sánh
       const toDelete = oldUrls.filter((url) => !newUrls.includes(url));
 
       if (toDelete.length > 0) {
         const publicIds = toDelete.map(getPublicIdFromUrl).filter(Boolean);
         if (publicIds.length > 0) {
-          // Fire and forget cleanup
+          // xóa ảnh và cleanup 
           deleteCloudinaryImages(publicIds);
         }
       }
