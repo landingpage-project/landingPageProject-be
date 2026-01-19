@@ -51,15 +51,31 @@ export const getAllProject = async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
-    // Lấy toàn bộ project (không filter status)
-    const query = {};
+    const userId = req.user._id;
+    const userRole = req.user.role;
+
+    // Xây dựng query dựa trên role
+    let query = {};
+
+    if (userRole === "sale") {
+      // Sales: Xem tất cả projects (templates + own projects)
+      // Frontend sẽ filter based on tabs
+      query = {};
+    } else if (userRole === "marketing") {
+      // Marketing: Chỉ xem projects của mình
+      query = { createdBy: userId };
+    } else {
+      // Các role khác: Xem tất cả
+      query = {};
+    }
 
     const [projects, total] = await Promise.all([
       ProjectModel.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate("createdBy", "name email"),
+        .populate("createdBy", "name email")
+        .populate("parentProject", "name"), // Populate parent project info
       ProjectModel.countDocuments(query),
     ]);
 
@@ -187,7 +203,7 @@ export const updateProject = async (req, res) => {
       if (toDelete.length > 0) {
         const publicIds = toDelete.map(getPublicIdFromUrl).filter(Boolean);
         if (publicIds.length > 0) {
-          // xóa ảnh và cleanup 
+          // xóa ảnh và cleanup
           deleteCloudinaryImages(publicIds);
         }
       }
@@ -332,5 +348,90 @@ export const publishProject = async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Lỗi hệ thống khi xuất bản" });
+  }
+};
+
+// Clone project (Sales customization feature)
+export const cloneProject = async (req, res) => {
+  const { id } = req.params;
+  const { name } = req.body;
+  const userId = req.user._id;
+
+  try {
+    // tìm project gốc
+    const parentProject = await ProjectModel.findById(id);
+
+    if (!parentProject) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy project gốc",
+      });
+    }
+    // kiểm tra obj rỗng
+    const isEmpty = (obj) =>
+      !obj || (typeof obj === "object" && Object.keys(obj).length === 0);
+
+    let sourceData = parentProject.publishedDesignData;
+
+    // Nếu Published rỗng thì lấy Draft
+    if (isEmpty(sourceData)) {
+      sourceData = parentProject.draftDesignData;
+    }
+
+    // Nếu Draft cũng rỗng
+    if (isEmpty(sourceData)) {
+      return res
+        .status(400)
+        .json({ message: "Mẫu này chưa có nội dung thiết kế!" });
+    } else {
+      sourceData = JSON.parse(JSON.stringify(sourceData));
+    }
+
+    // kiểm tra name trùng
+    const existingProject = await ProjectModel.findOne({
+      name,
+      createdBy: userId,
+    });
+
+    if (existingProject) {
+      return res.status(400).json({
+        success: false,
+        message: "Tên project đã tồn tại, vui lòng chọn tên khác",
+      });
+    }
+
+    // tạo slug
+    const slug = slugifyString(name);
+
+    // clone project với design data từ published hoặc draft
+    const clonedProject = await ProjectModel.create({
+      name,
+      slug,
+      subdomain: undefined, // Sales sẽ tự set khi publish
+      tag: parentProject.tag,
+      draftDesignData: sourceData,
+      parentProject: parentProject._id,
+      requiredVariable: parentProject.requiredVariable,
+      createdBy: userId,
+      status: "draft",
+      isTemplate: false, // bản clone không phải template
+    });
+
+    // tăng clonedCount của parent
+    await ProjectModel.findByIdAndUpdate(id, {
+      $inc: { clonedCount: 1 },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Clone project thành công",
+      data: clonedProject,
+    });
+  } catch (error) {
+    console.error("Error cloning project:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Lỗi khi clone project",
+    });
   }
 };
