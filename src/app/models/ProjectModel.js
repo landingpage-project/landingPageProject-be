@@ -45,6 +45,22 @@ const ProjectSchema = new mongoose.Schema(
       enum: ["draft", "published", "archived"], // Nháp, Đã xuất bản, Lưu trữ
       default: "draft",
     },
+    // project cha (nếu là bản clone từ template)
+    parentProject: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "projects",
+      default: null,
+    },
+    // đánh dấu là template có thể clone
+    isTemplate: {
+      type: Boolean,
+      default: true,
+    },
+    // số lần được clone
+    clonedCount: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );
