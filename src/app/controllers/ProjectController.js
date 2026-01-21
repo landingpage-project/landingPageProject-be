@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+
 import ProjectModel from "../models/ProjectModel.js";
 import { slugifyString } from "../../helper/slugify.js";
 import {
@@ -49,15 +51,31 @@ export const getAllProject = async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
-    // Lấy toàn bộ project (không filter status)
-    const query = {};
+    const userId = req.user._id;
+    const userRole = req.user.role;
+
+    // Xây dựng query dựa trên role
+    let query = {};
+
+    if (userRole === "sale") {
+      // Sales: Xem tất cả projects (templates + own projects)
+      // Frontend sẽ filter based on tabs
+      query = {};
+    } else if (userRole === "marketing") {
+      // Marketing: Chỉ xem projects của mình
+      query = { createdBy: userId };
+    } else {
+      // Các role khác: Xem tất cả
+      query = {};
+    }
 
     const [projects, total] = await Promise.all([
       ProjectModel.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate("createdBy", "name email"),
+        .populate("createdBy", "name email")
+        .populate("parentProject", "name"), // Populate parent project info
       ProjectModel.countDocuments(query),
     ]);
 
@@ -82,11 +100,11 @@ export const getAllProject = async (req, res) => {
 
 export const getProjectDetail = async (req, res) => {
   const { id } = req.params;
-  const userId = req.user._id;
+  // const userId = req.user._id;
   try {
     const project = await ProjectModel.findOne({
       _id: id,
-      createdBy: userId,
+      // createdBy: userId,
     }).populate("createdBy", "name");
 
     if (!project) {
@@ -122,10 +140,20 @@ export const createProject = async (req, res) => {
     }
 
     const slug = slugifyString(name);
+
+    // Kiểm tra xem subdomain có bị trùng không (Global check)
+    // Nếu trùng thì để trống (cho user tự đặt khi Publish), nếu không thì set default = slug
+    let subdomain = slug;
+    const existSubdomain = await ProjectModel.findOne({ subdomain });
+    if (existSubdomain) {
+      subdomain = undefined;
+    }
+
     const project = await ProjectModel.create({
       name,
       tag,
       slug,
+      subdomain,
       createdBy: userId,
     });
     return res.status(200).json({
@@ -144,30 +172,38 @@ export const createProject = async (req, res) => {
 
 export const updateProject = async (req, res) => {
   const { id } = req.params;
+  // lấy thông tin từ body
   const { name, tag, draftDesignData, publishedDesignData, status } = req.body;
+
   const userId = req.user._id;
   try {
+    // tìm project
     const project = await ProjectModel.findOne({ _id: id, createdBy: userId });
     if (!project) {
       return res.status(404).json({ error: "Project not found" });
     }
-    if (name !== undefined) project.name = name;
+
+    // logic update name và slug
+    if (name !== undefined) {
+      project.name = name;
+      project.slug = slugifyString(name);
+    }
     if (tag !== undefined) project.tag = tag;
     if (status !== undefined) project.status = status;
 
     // IMAGE CLEANUP LOGIC
     if (draftDesignData !== undefined) {
-      // 1. Get Old URLs
+      // lấy url cũ
       const oldUrls = extractImageUrls(project.draftDesignData);
-      // 2. Get New URLs
+      // lấy url mới
       const newUrls = extractImageUrls(draftDesignData);
-      // 3. Diff
+      // so sánh
       const toDelete = oldUrls.filter((url) => !newUrls.includes(url));
 
       if (toDelete.length > 0) {
         const publicIds = toDelete.map(getPublicIdFromUrl).filter(Boolean);
         if (publicIds.length > 0) {
-          // Fire and forget cleanup
+          // xóa ảnh và cleanup
           deleteCloudinaryImages(publicIds);
         }
       }
@@ -218,36 +254,49 @@ export const deleteProject = async (req, res) => {
 
 // Public API for View Page (No Auth required)
 export const getPublicProject = async (req, res) => {
-  const { id } = req.params;
+  const { id } = req.params; // Tham số trên URL (có thể là ID hoặc Slug)
+
   try {
-    const project = await ProjectModel.findById(id).populate(
+    let query = { status: "published" };
+
+    // Nếu chuỗi 'id' truyền vào là một ObjectId hợp lệ => Tìm theo _id
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      query._id = id;
+    } else {
+      // Ngược lại => Tìm theo subdomain
+      query.subdomain = id;
+    }
+
+    // Thực hiện tìm kiếm với query động vừa tạo
+    const project = await ProjectModel.findOne(query).populate(
       "createdBy",
-      "name"
+      "name email"
     );
 
     if (!project) {
       return res.status(404).json({
         success: false,
-        message: "Project not found",
+        message: "Không tìm thấy dự án hoặc đường dẫn không tồn tại",
       });
     }
+
     return res.status(200).json({
       success: true,
-      message: "Get public project successfully",
+      message: "Lấy dữ liệu dự án thành công",
       data: project,
     });
   } catch (error) {
-    console.error(error);
+    console.error("Error getPublicProject:", error);
     return res.status(500).json({
       success: false,
-      error: "Failed to get project detail",
+      error: "Lỗi hệ thống khi tải trang",
     });
   }
 };
 
 export const publishProject = async (req, res) => {
   const { id } = req.params;
-  const { slug } = req.body; // Removed title, description, favicon as they are not in Model
+  const { subdomain } = req.body;
 
   try {
     const project = await ProjectModel.findById(id);
@@ -261,22 +310,22 @@ export const publishProject = async (req, res) => {
         .json({ message: "Chưa có nội dung thiết kế để xuất bản!" });
     }
 
-    const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-    if (slug && !slugRegex.test(slug)) {
+    const subdomainRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    if (!subdomain || !subdomainRegex.test(subdomain)) {
       return res
         .status(400)
-        .json({ message: "Đường dẫn không hợp lệ (Vi phạm quy tắc DNS)" });
+        .json({ message: "Tên miền phụ không hợp lệ (Vi phạm quy tắc DNS)" });
     }
 
-    // 2. Kiểm tra trùng Slug (Nếu người dùng thay đổi slug)
-    if (slug && slug !== project.slug) {
-      const exist = await ProjectModel.findOne({ slug, _id: { $ne: id } });
+    // 2. Kiểm tra trùng Subdomain (Nếu người dùng thay đổi subdomain)
+    if (subdomain !== project.subdomain) {
+      const exist = await ProjectModel.findOne({ subdomain, _id: { $ne: id } });
       if (exist) {
         return res.status(400).json({
-          message: "Đường dẫn này đã có người sử dụng, vui lòng chọn tên khác.",
+          message: "Tên miền này đã có người sử dụng, vui lòng chọn tên khác.",
         });
       }
-      project.slug = slug; // Cập nhật slug mới
+      project.subdomain = subdomain; // Cập nhật subdomain mới
     }
 
     // 3. COPY DỮ LIỆU: NHÁP -> THẬT (Core Logic)
@@ -284,7 +333,7 @@ export const publishProject = async (req, res) => {
 
     // 4. Cập nhật Trạng thái & URL
     const systemDomain = process.env.MAIN_DOMAIN || "lvh.me:3000";
-    const liveUrl = `${req.protocol}://${project.slug}.${systemDomain}`;
+    const liveUrl = `${req.protocol}://${project.subdomain}.${systemDomain}`;
 
     project.status = "published";
     project.liveUrl = liveUrl;
@@ -299,5 +348,90 @@ export const publishProject = async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Lỗi hệ thống khi xuất bản" });
+  }
+};
+
+// Clone project (Sales customization feature)
+export const cloneProject = async (req, res) => {
+  const { id } = req.params;
+  const { name } = req.body;
+  const userId = req.user._id;
+
+  try {
+    // tìm project gốc
+    const parentProject = await ProjectModel.findById(id);
+
+    if (!parentProject) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy project gốc",
+      });
+    }
+    // kiểm tra obj rỗng
+    const isEmpty = (obj) =>
+      !obj || (typeof obj === "object" && Object.keys(obj).length === 0);
+
+    let sourceData = parentProject.publishedDesignData;
+
+    // Nếu Published rỗng thì lấy Draft
+    if (isEmpty(sourceData)) {
+      sourceData = parentProject.draftDesignData;
+    }
+
+    // Nếu Draft cũng rỗng
+    if (isEmpty(sourceData)) {
+      return res
+        .status(400)
+        .json({ message: "Mẫu này chưa có nội dung thiết kế!" });
+    } else {
+      sourceData = JSON.parse(JSON.stringify(sourceData));
+    }
+
+    // kiểm tra name trùng
+    const existingProject = await ProjectModel.findOne({
+      name,
+      createdBy: userId,
+    });
+
+    if (existingProject) {
+      return res.status(400).json({
+        success: false,
+        message: "Tên project đã tồn tại, vui lòng chọn tên khác",
+      });
+    }
+
+    // tạo slug
+    const slug = slugifyString(name);
+
+    // clone project với design data từ published hoặc draft
+    const clonedProject = await ProjectModel.create({
+      name,
+      slug,
+      subdomain: undefined, // Sales sẽ tự set khi publish
+      tag: parentProject.tag,
+      draftDesignData: sourceData,
+      parentProject: parentProject._id,
+      requiredVariable: parentProject.requiredVariable,
+      createdBy: userId,
+      status: "draft",
+      isTemplate: false, // bản clone không phải template
+    });
+
+    // tăng clonedCount của parent
+    await ProjectModel.findByIdAndUpdate(id, {
+      $inc: { clonedCount: 1 },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Clone project thành công",
+      data: clonedProject,
+    });
+  } catch (error) {
+    console.error("Error cloning project:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Lỗi khi clone project",
+    });
   }
 };
