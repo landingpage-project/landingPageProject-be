@@ -332,8 +332,8 @@ export const publishProject = async (req, res) => {
     project.publishedDesignData = project.draftDesignData;
 
     // 4. Cập nhật Trạng thái & URL
-    const systemDomain = process.env.MAIN_DOMAIN || "lvh.me:3000";
-    const liveUrl = `${req.protocol}://${project.subdomain}.${systemDomain}`;
+    const systemDomain = process.env.MAIN_DOMAIN || "lvh.me:5173";
+    const liveUrl = `https://${project.subdomain}.${systemDomain}`;
 
     project.status = "published";
     project.liveUrl = liveUrl;
