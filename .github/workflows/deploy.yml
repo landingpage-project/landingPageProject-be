@@ -1,0 +1,68 @@
+name: Deploy ladipage-project-be to GHCR
+
+on:
+  push:
+    branches: [production]
+
+# Định nghĩa biến môi trường
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }} # Tự động lấy tên repo
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    # Cấp quyền ghi package để đẩy image lên
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      # 1. Đăng nhập vào GHCR (Dùng token được lưu trong GitHub Actions)
+      - name: Log in to the Container registry
+        uses: docker/login-action@v2
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 2. Build và Push lên GHCR
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to VPS
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          password: ${{ secrets.PASSWORD }}
+          port: ${{ secrets.PORT }}
+          script: |
+            # 1. Đăng nhập vào GHCR trên VPS (Dùng Personal Access Token)
+            echo "${{ secrets.VPS_GHCR_PAT }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            # 2. Pull image mới nhất về
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+            # 3. Stop và xóa container cũ
+            docker stop ladipage-project-be || true
+            docker rm ladipage-project-be || true
+
+            # 4. Chạy container mới
+            docker run --name ladipage-project-be -dp 5010:5010 \
+              --env-file /home/marketing/projects/ladipage-project/envs/be.env \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+            # 5. Dọn dẹp image cũ (Optional)
+            docker image prune -f
